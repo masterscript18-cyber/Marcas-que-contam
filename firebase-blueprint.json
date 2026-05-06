@@ -1,0 +1,59 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "User project containing branding information",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectName": { "type": "string" },
+        "website": { "type": "string" },
+        "status": { "type": "string" },
+        "diagnostico": { "type": "object" },
+        "brandScript": { "type": "object" },
+        "contentPlan": { "type": "array" },
+        "strategy": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectName", "status"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Admin users",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "KnowledgeBase": {
+      "title": "Knowledge Base",
+      "description": "Books and references stored as text content",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "uploadedAt": { "type": "string", "format": "date-time" },
+        "sizeBytes": { "type": "number" },
+        "uploadedBy": { "type": "string" }
+      },
+      "required": ["title", "content", "uploadedAt", "sizeBytes", "uploadedBy"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "User projects collection"
+    },
+    "/admins/{userId}": {
+      "schema": "Admin",
+      "description": "Admin users collection"
+    },
+    "/knowledge_base/{docId}": {
+      "schema": "KnowledgeBase",
+      "description": "Text content of uploaded books/manuals"
+    }
+  }
+}

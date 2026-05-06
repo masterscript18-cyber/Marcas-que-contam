@@ -1,0 +1,80 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Helpers
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    // Hardcoded bootstrapper rule logic allows creating the first admin document if not present
+    function isAdmin() { return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    
+    // Admin Validation
+    function isValidAdmin(data) {
+        return data.keys().hasAll(['email', 'createdAt']) && data.keys().size() == 2 &&
+               data.email is string && data.createdAt == request.time;
+    }
+
+    // KnowledgeBase Validation
+    function isValidKnowledgeBase(data) {
+        return data.keys().hasAll(['title', 'content', 'uploadedAt', 'sizeBytes', 'uploadedBy']) && data.keys().size() == 5 &&
+               data.title is string && data.title.size() <= 200 &&
+               data.content is string && data.content.size() <= 1048487 && // max 1MB minus margins
+               data.sizeBytes is number && data.uploadedBy == request.auth.uid &&
+               data.uploadedAt == request.time;
+    }
+
+    // Project Validation Helper
+    function isValidProject(data) {
+      return data.projectName is string && data.projectName.size() > 0 &&
+             data.status is string && data.userId is string;
+    }
+
+    // Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /admins/{userId} {
+        // Bootstrapping: Allow the specific user to become an admin if no admins exist
+        // or let an existing admin manage others. Wait, simpler to allow specific email to be an admin.
+        // Actually, the best way for bootstrapped app is allow write if their email is masterscript18@gmail.com
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && request.auth.token.email_verified == true && 
+                         request.auth.token.email == 'masterscript18@gmail.com' && 
+                         isValidId(userId) && userId == request.auth.uid && isValidAdmin(incoming());
+        allow delete: if isAdmin();
+    }
+
+    match /knowledge_base/{docId} {
+        allow read: if isSignedIn();
+        allow list: if isSignedIn();
+        allow create: if isAdmin() && isValidId(docId) && isValidKnowledgeBase(incoming());
+        allow update: if false; // immutable texts. If they want to edit, delete and reupload
+        allow delete: if isAdmin();
+    }
+
+    match /projects/{projectId} {
+      function isOwner() {
+        return isSignedIn() && (
+          (request.method == 'create' && incoming().userId == request.auth.uid) ||
+          (request.method != 'create' && existing().userId == request.auth.uid)
+        );
+      }
+
+      allow get: if isOwner();
+      
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      
+      allow create: if isSignedIn() && isValidId(projectId) && isValidProject(incoming()) && incoming().userId == request.auth.uid;
+      
+      allow update: if isOwner() && isValidProject(incoming()) && 
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt;
+      
+      allow delete: if isOwner();
+    }
+  }
+}
